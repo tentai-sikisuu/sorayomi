@@ -6,6 +6,13 @@
 <meta name="format-detection" content="telephone=no">
 <title>日々の宙詠み</title>
 <meta name="theme-color" content="#FFFFFF">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="日々の宙詠み">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;600;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -43,7 +50,8 @@ input:focus{outline:none;border-color:#8C8679;box-shadow:0 0 0 2px rgba(140,134,
 .txtlab{font-size:13px;font-weight:600;margin:14px 0 6px;}
 .txtbtns{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;}
 .txtbtns button{padding:9px 4px;border:1px solid #CFCCC5;border-radius:6px;font-size:15px;cursor:pointer;}
-.txtbtns button[aria-pressed="true"]{border-color:#1F1F1F;box-shadow:inset 0 0 0 1px #1F1F1F;}
+.txtbtns button.auto{grid-column:1/-1;font-size:14px;}
+.txtbtns button[aria-pressed="true"]{outline:2px solid #C9A23A;outline-offset:2px;border-color:#1F1F1F;box-shadow:inset 0 0 0 1px #1F1F1F;}
 .bgopt[aria-pressed="true"]{border-color:#1F1F1F;box-shadow:inset 0 0 0 1px #1F1F1F;}
 .save{width:100%;margin:0 0 10px;padding:13px;font-family:var(--font);font-size:16px;font-weight:600;color:#fff;background:#1F1F1F;border:none;border-radius:6px;cursor:pointer;}
 .save:disabled{opacity:.4;}
@@ -114,7 +122,7 @@ figcaption{font-size:13px;color:var(--sub);margin-top:6px;text-align:center;}
       <div class="field">
         <label>背景<small>選んだ背景・写真は次回も使われます</small></label>
         <div class="bgsel" id="bgsel"></div>
-        <div id="txtsel" hidden><div class="txtlab">写真のときの文字</div><div class="txtbtns"></div></div>
+        <div id="txtsel"><div class="txtlab">文字<small style="font-weight:400;color:var(--sub);margin-left:6px;font-size:12px;">書体と色</small></div><div class="txtbtns"></div></div>
       </div>
     </section>
     <section class="previews" aria-label="プレビュー">
@@ -560,7 +568,7 @@ const FONT_MINCHO="'Noto Serif JP','Noto Serif CJK JP','Hiragino Mincho ProN','Y
 const FONT_MARU="'Zen Maru Gothic','Hiragino Maru Gothic ProN','BIZ UDPGothic','Noto Sans CJK JP',sans-serif";
 let FONT=FONT_MINCHO;
 // 写真のときの文字：書体（明朝／丸ゴシック）と色（黒／白）を選べる
-const TEXT_STYLES=[{key:'m-k',name:'明朝・黒',font:'m',col:'k'},{key:'m-w',name:'明朝・白',font:'m',col:'w'},{key:'g-k',name:'丸ゴシック・黒',font:'g',col:'k'},{key:'g-w',name:'丸ゴシック・白',font:'g',col:'w'}];
+const TEXT_STYLES=[{key:'',name:'おまかせ（背景に合わせる）',font:'m',col:''},{key:'m-k',name:'明朝・黒',font:'m',col:'k'},{key:'m-w',name:'明朝・白',font:'m',col:'w'},{key:'g-k',name:'丸ゴシック・黒',font:'g',col:'k'},{key:'g-w',name:'丸ゴシック・白',font:'g',col:'w'}];
 let textStyle=''; try{ textStyle=localStorage.getItem('sentaku-text')||''; }catch(e){}
 const $=id=>document.getElementById(id);
 const W=1080,H=1350;
@@ -702,6 +710,15 @@ async function draw(canvas,theme,d){
   ctx.fillStyle=theme.sub; ctx.font=`400 18px ${FONT}`; ctx.fillText('天体色数®協会',W/2,1328);
 }
 
+// 選んだ書体・文字色を背景に当てはめる（おまかせの時は背景ごとの設定のまま）
+function styled(t){
+  if(!t || t.key==='photo') return t;
+  const st=TEXT_STYLES.find(x=>x.key===textStyle); if(!st||!st.key) return t;
+  const isDark=t.ink==='#F4F4F2', wantDark=st.col==='w'&&!!t.img;   // 白・グレーの背景は白文字だと読めないので黒のまま
+  const base=(isDark===wantDark)?{}:(wantDark?Object.assign({},DARK,{veilA:0.5}):LIGHT);
+  const {fill,...pal}=base;
+  return Object.assign({},t,pal,{font:st.font});
+}
 // ===== 入力 → 計算 =====
 function compute(){
   $('err').style.display='none';
@@ -737,7 +754,7 @@ async function render(){
   let t=THEMES.find(x=>x.key===selected); if(!t){ t=THEMES[0]; if(selected!=='photo') selected=t.key; }
   $('pv-name').textContent=t.name; fitPreview();
   const tok=(render.tok=(render.tok||0)+1), cv=document.createElement('canvas');
-  await draw(cv,t,current);
+  await draw(cv,styled(t),current);
   if(tok!==render.tok) return;            // 途中で別の背景を選んだら、古い描画は使わない
   const pv=$('pv'); pv.width=W; pv.height=H; pv.getContext('2d').drawImage(cv,0,0);
 }
@@ -757,7 +774,7 @@ function select(key){ setTimeout(updateTextUI,0);
 async function save(){
   if(!current) return;
   const t=THEMES.find(x=>x.key===selected), cv=document.createElement('canvas');
-  await draw(cv,t,current);
+  await draw(cv,styled(t),current);
   const name=`選択色数図_${$('f-date').value}_${t.key}.png`;
   cv.toBlob(async blob=>{
     const file=new File([blob],name,{type:'image/png'});
@@ -773,7 +790,7 @@ async function save(){
 const PHOTO_KEY='sentaku-photo';
 let PHOTO_DARK=false;
 function photoWithStyle(dataUrl){
-  const st=TEXT_STYLES.find(x=>x.key===textStyle)||{font:'m',col:PHOTO_DARK?'w':'k'};
+  const st=(textStyle&&TEXT_STYLES.find(x=>x.key===textStyle))||{font:'m',col:PHOTO_DARK?'w':'k'};
   const white=st.col==='w';
   return Object.assign({}, white?DARK:LIGHT, white?{veilA:PHOTO_DARK?0.42:0.55, dark:true}:{}, {key:'photo', name:'写真', img:dataUrl, thumb:dataUrl, font:st.font});
 }
@@ -784,9 +801,7 @@ function setTextStyle(key){
 }
 function updateTextUI(){
   const box=$('txtsel'); if(!box) return;
-  box.hidden=selected!=='photo' || !THEMES.some(x=>x.key==='photo');
-  const cur=(THEMES.find(x=>x.key==='photo')||{}), curKey=(cur.font||'m')+'-'+(cur.stroke&&cur.ink==='#F4F4F2'?'w':'k');
-  box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===curKey)));
+  box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===(textStyle||''))));
 }
 function photoTheme(dataUrl){
   // 文字が乗る場所（タイトル・角・下）の明るさで、明るい文字／暗い文字を自動で切り替える
@@ -827,7 +842,9 @@ THEMES.forEach(t=>{ const b=document.createElement('button'); b.type='button'; b
 })();
 TEXT_STYLES.forEach(t=>{ const b=document.createElement('button'); b.type='button'; b.dataset.key=t.key; b.textContent=t.name;
   b.style.fontFamily=t.font==='g'?FONT_MARU:FONT_MINCHO; b.style.background=t.col==='w'?'#3A3F55':'#fff'; b.style.color=t.col==='w'?'#fff':'#1F1F1F';
+  if(!t.key){ b.className='auto'; b.style.background='#fff'; b.style.color='#1F1F1F'; }
   b.onclick=()=>setTextStyle(t.key); document.querySelector('#txtsel .txtbtns').append(b); });
+updateTextUI();
 function setToday(){ const n=new Date(); $('f-date').value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; render(); }
 $('b-today').onclick=setToday; $('b-save').onclick=save;
 $('f-date').addEventListener('change',render);
@@ -848,6 +865,7 @@ let tmr; ['f-place','f-title'].forEach(id=>$(id).addEventListener('input',()=>{c
 $('f-place').addEventListener('input',()=>{ const v=$('f-place').value.trim(), h=$('place-hint'); if(!v){h.textContent='';return;}
   const g=findPlace(v); h.className='hint'+(g?'':' warn'); h.textContent=g?`${g.label} として計算します`:'見つかりません。都道府県から入れてください'; });
 setToday();
+if('serviceWorker' in navigator && location.protocol==='https:'){ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
 </script>
 </body>
 </html>
